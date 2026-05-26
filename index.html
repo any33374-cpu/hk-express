@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HK Express 三年財報分析</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'hk-purple': '#5A2A82',
+                        'hk-lime': '#C6D92C'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 開場遮罩層 */
+        .opening-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #5A2A82;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            animation: revealContent 1s forwards 2.5s; 
+        }
+
+        /* 飛機容器 */
+        .plane-container {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            animation: flyUp 2.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+            transform: translateY(100vh);
+        }
+
+        /* 飛機本體 */
+        .plane {
+            width: 80px;
+            height: 80px;
+            filter: drop-shadow(0 0 10px rgba(255,255,255,0.5));
+        }
+
+        /* 航跡線 */
+        .contrail {
+            width: 3px;
+            height: 1000px;
+            background: linear-gradient(to bottom, white, transparent);
+            margin-top: -5px;
+        }
+
+        @keyframes flyUp {
+            0% { transform: translateY(100vh) scale(0.8); }
+            70% { transform: translateY(0) scale(1); }
+            100% { transform: translateY(-120vh) scale(1.2); }
+        }
+
+        @keyframes revealContent {
+            to { transform: translateY(-100%); visibility: hidden; }
+        }
+
+        .main-content {
+            opacity: 0;
+            animation: fadeIn 1s forwards 3s;
+        }
+
+        @keyframes fadeIn {
+            to { opacity: 1; }
+        }
+
+        /* 確保 SPA 視圖與 Modal 彈窗的隱藏/顯示功能完全正常 */
+        .hidden {
+            display: none !important;
+        }
+        #infoModal.hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans antialiased overflow-x-hidden relative">
+
+    <!-- Modal 彈出視窗系統 -->
+    <div id="infoModal" class="fixed inset-0 bg-black/60 z-[10000] flex hidden items-center justify-center opacity-0 transition-opacity duration-300 backdrop-blur-sm" onclick="closeModal(event)">
+        <div class="bg-white rounded-3xl p-8 max-w-2xl w-full mx-4 shadow-2xl transform scale-95 transition-transform duration-300" id="modalContent" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-6 border-b border-gray-100 pb-4">
+                <h3 id="modalTitle" class="text-2xl font-bold text-gray-800 flex items-center">
+                    <i id="modalIcon" class="mr-3 text-hk-purple"></i>
+                    <span id="modalTitleText">標題</span>
+                </h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-800 transition-colors bg-gray-100 hover:bg-gray-200 rounded-full w-10 h-10 flex items-center justify-center focus:outline-none">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            <div id="modalBody" class="max-h-[60vh] overflow-y-auto pr-2">
+                <!-- 內容動態插入 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 開場動畫層 -->
+    <div class="opening-animation">
+        <div class="plane-container">
+            <!-- 飛機圖示 (SVG) -->
+            <svg class="plane" viewBox="0 0 512 512">
+                <path fill="white" d="M448 336v-40L288 192V79.2c0-34.8-23.5-63.2-56-63.2s-56 28.4-56 63.2V192L16 296v40l160-48v113.6l-48 31.2V496l96-32 96 32v-63.2l-48-31.2V288l160 48z"></path>
+            </svg>
+            <!-- 飛機後方的航跡線 -->
+            <div class="contrail"></div>
+        </div>
+    </div>
+
+    <!-- 網頁實際內容 -->
+    <div class="main-content">
+        <!-- Navbar -->
+        <nav class="bg-hk-purple text-white py-4 shadow-md sticky top-0 z-50">
+            <div class="container mx-auto px-4 flex justify-between items-center">
+                <a href="javascript:void(0)" onclick="showView('home')" class="text-2xl font-bold tracking-wider hover:opacity-90 transition-opacity">
+                    HK Express <span class="text-hk-lime text-lg font-medium ml-2">三年財報分析</span>
+                </a>
+                <div class="space-x-6 text-sm hidden md:flex items-center">
+                    <a href="javascript:void(0)" id="nav-home" onclick="showView('home')" class="nav-link py-1 px-3 border-b-2 border-transparent transition-all font-bold">首頁</a>
+                    <a href="javascript:void(0)" id="nav-overview" onclick="showView('overview')" class="nav-link py-1 px-3 border-b-2 border-transparent transition-all text-white/80">三年財報概覽</a>
+                    <a href="javascript:void(0)" id="nav-performance" onclick="showView('performance')" class="nav-link py-1 px-3 border-b-2 border-transparent transition-all text-white/80">財務與成長力</a>
+                    <a href="javascript:void(0)" id="nav-bonus" onclick="showView('bonus')" class="nav-link py-1 px-3 border-b-2 border-transparent transition-all text-white/80">員工獎金</a>
+                    <a href="javascript:void(0)" id="nav-future-plan" onclick="showView('future-plan')" class="nav-link py-1 px-3 border-b-2 border-transparent transition-all text-white/80">未來發展</a>
+                </div>
+            </div>
+        </nav>
+    <!-- Floating Return Home Button -->
+    <div id="backToHome" class="fixed bottom-4 right-4 z-50">
+        <button onclick="showView('home')" class="bg-hk-lime text-hk-purple font-bold py-2 px-4 rounded-full shadow-lg hover:bg-white hover:text-hk-purple transition-all">
+            返回首頁
+        </button>
+    </div>
+
+        <!-- View 1: Home (Intro & Portal Outline) -->
+        <div id="view-home" class="view-content transition-opacity duration-300">
+            <!-- Section 1: Intro -->
+            <section id="intro" class="py-16 bg-white">
+                <div class="container mx-auto px-4 max-w-6xl">
+                    <div class="text-center mb-12">
+                        <h2 class="text-4xl font-extrabold text-hk-purple mb-6">關於香港快運</h2>
+                    </div>
+                    
+                    <div class="bg-gradient-to-br from-hk-purple to-purple-900 rounded-3xl p-10 text-white shadow-xl relative overflow-hidden flex flex-col items-center text-center">
+                        <i class="fas fa-plane-departure absolute -right-10 -top-10 text-9xl opacity-10"></i>
+                        <p class="text-lg leading-relaxed mb-8 relative z-10 max-w-4xl">
+                            香港快運航空（HK Express）<strong>成立於2004年</strong>，前身為港聯航空公司，並於<strong>2007年</strong>正式改名為香港快運航空。該公司以香港國際機場為樞紐，提供往來亞洲主要城市的航空客運服務。<strong>2013年</strong>，香港快運航空轉型為低成本航空公司，並於<strong>2019年</strong>被國泰航空收購，成為其全資附屬公司。自成立以來，香港快運航空以其低票價和高效的航班服務而受到廣泛認可，並在<strong>2025年</strong>被評為全球最安全的廉價航空公司之一。
+                        </p>
+                        
+                        <button onclick="openModal('history')" class="relative z-10 bg-hk-lime text-hk-purple font-bold py-3 px-8 rounded-full shadow-lg hover:bg-white hover:text-hk-purple transition-all flex items-center transform hover:scale-105">
+                            <i class="fas fa-clock mr-2"></i>查看歷史時間點
+                        </button>
+                    </div>
+
+                    <!-- 大綱與導覽入口 -->
+                    <div class="mt-16">
+                        <h3 class="text-3xl font-extrabold text-hk-purple text-center mb-10 flex items-center justify-center">
+                            <i class="fas fa-th-large mr-3"></i>數據分析與決策大綱
+                        </h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl mx-auto">
+                            <!-- Card 1 -->
+                            <div onclick="showView('overview')" class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 hover:shadow-md hover:border-hk-lime hover:scale-[1.02] transition-all cursor-pointer group relative overflow-hidden">
+                                <div class="absolute right-4 top-4 text-6xl text-hk-purple/5 group-hover:scale-110 transition-transform"><i class="fas fa-chart-pie"></i></div>
+                                <h4 class="text-2xl font-bold text-gray-800 mb-3 flex items-center">
+                                    <span class="w-2 h-6 bg-hk-lime rounded-full mr-3"></span>三年財報概覽
+                                </h4>
+                                <p class="text-gray-600 leading-relaxed mb-6">
+                                    深入分析 2023 年至 2025 年的營運收益、營業開支與盈虧趨勢，並提供多維度互動式圖表展示收益與開支結構。
+                                </p>
+                                <span class="text-hk-purple font-bold flex items-center group-hover:translate-x-2 transition-transform">
+                                    進入財報概覽 <i class="fas fa-arrow-right ml-2"></i>
+                                </span>
+                            </div>
+
+                            <!-- Card 2 -->
+                            <div onclick="showView('performance')" class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 hover:shadow-md hover:border-hk-lime hover:scale-[1.02] transition-all cursor-pointer group relative overflow-hidden">
+                                <div class="absolute right-4 top-4 text-6xl text-hk-purple/5 group-hover:scale-110 transition-transform"><i class="fas fa-chart-line"></i></div>
+                                <h4 class="text-2xl font-bold text-gray-800 mb-3 flex items-center">
+                                    <span class="w-2 h-6 bg-hk-lime rounded-full mr-3"></span>財務與成長力分析
+                                </h4>
+                                <p class="text-gray-600 leading-relaxed mb-6">
+                                    探討香港快運在市場擴展、客運收入成長以及面對引擎問題停飛等財務挑戰下的應對策略與服務質量評估。
+                                </p>
+                                <span class="text-hk-purple font-bold flex items-center group-hover:translate-x-2 transition-transform">
+                                    進入成長力分析 <i class="fas fa-arrow-right ml-2"></i>
+                                </span>
+                            </div>
+
+                            <!-- Card 3 -->
+                            <div onclick="showView('bonus')" class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 hover:shadow-md hover:border-hk-lime hover:scale-[1.02] transition-all cursor-pointer group relative overflow-hidden">
+                                <div class="absolute right-4 top-4 text-6xl text-hk-purple/5 group-hover:scale-110 transition-transform"><i class="fas fa-gift"></i></div>
+                                <h4 class="text-2xl font-bold text-gray-800 mb-3 flex items-center">
+                                    <span class="w-2 h-6 bg-hk-lime rounded-full mr-3"></span>員工獎金與酬謝金
+                                </h4>
+                                <p class="text-gray-600 leading-relaxed mb-6">
+                                    回顧 2023 至 2025 年國泰集團特別酬謝金、雙薪與長期利潤分享計劃，展現企業與員工共享豐碩成果的薪酬激勵機制。
+                                </p>
+                                <span class="text-hk-purple font-bold flex items-center group-hover:translate-x-2 transition-transform">
+                                    進入獎金統計 <i class="fas fa-arrow-right ml-2"></i>
+                                </span>
+                            </div>
+
+                            <!-- Card 4 -->
+                            <div onclick="showView('future-plan')" class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 hover:shadow-md hover:border-hk-lime hover:scale-[1.02] transition-all cursor-pointer group relative overflow-hidden">
+                                <div class="absolute right-4 top-4 text-6xl text-hk-purple/5 group-hover:scale-110 transition-transform"><i class="fas fa-route"></i></div>
+                                <h4 class="text-2xl font-bold text-gray-800 mb-3 flex items-center">
+                                    <span class="w-2 h-6 bg-hk-lime rounded-full mr-3"></span>未來發展與規劃
+                                </h4>
+                                <p class="text-gray-600 leading-relaxed mb-6">
+                                    解鎖香港快運未來的航線擴充規劃（如大灣區與東南亞）、服務質量數字化提升及 2050 淨零碳排放的綠色環保目標。
+                                </p>
+                                <span class="text-hk-purple font-bold flex items-center group-hover:translate-x-2 transition-transform">
+                                    進入發展規劃 <i class="fas fa-arrow-right ml-2"></i>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- View 2: Financial Overview -->
+        <div id="view-overview" class="view-content hidden transition-opacity duration-300">
+            <!-- Section 2: Financial Overview -->
+            <section id="overview" class="py-16 bg-gray-50">
+            <div class="container mx-auto px-4 max-w-6xl">
+                <div class="text-center mb-12">
+                    <h2 class="text-4xl font-extrabold text-hk-purple mb-6">三年財報概覽</h2>
+                    <p class="text-lg text-gray-700 leading-relaxed max-w-4xl mx-auto font-medium mb-8">
+                        選擇下方年份查看年度詳細營運摘要與收益/開支結構。
+                    </p>
+
+                    <div class="grid grid-cols-3 gap-4 md:gap-6 max-w-2xl mx-auto mb-8">
+                        <!-- 2023 Card -->
+                        <button id="overview-card-2023" onclick="selectOverviewYear('2023')" class="overview-tab-btn bg-white py-4 px-6 rounded-2xl shadow-sm border border-gray-200 hover:shadow-md hover:border-hk-purple transition-all font-extrabold text-lg md:text-xl text-gray-700">
+                            2023 年
+                        </button>
+                        <!-- 2024 Card -->
+                        <button id="overview-card-2024" onclick="selectOverviewYear('2024')" class="overview-tab-btn bg-white py-4 px-6 rounded-2xl shadow-sm border border-gray-200 hover:shadow-md hover:border-hk-purple transition-all font-extrabold text-lg md:text-xl text-gray-700">
+                            2024 年
+                        </button>
+                        <!-- 2025 Card -->
+                        <button id="overview-card-2025" onclick="selectOverviewYear('2025')" class="overview-tab-btn bg-white py-4 px-6 rounded-2xl shadow-sm border border-gray-200 hover:shadow-md hover:border-hk-purple transition-all font-extrabold text-lg md:text-xl text-gray-700">
+                            2025 年
+                        </button>
+                    </div>
+
+                    <!-- 年度詳細營運摘要直接顯示區域 -->
+                    <div class="max-w-3xl mx-auto bg-hk-purple/5 border border-hk-purple/10 rounded-2xl p-6 text-left mb-12 shadow-sm">
+                        <h4 class="text-lg font-bold text-hk-purple mb-2 flex items-center">
+                            <i class="fas fa-file-invoice-dollar mr-2"></i>
+                            <span id="overview-desc-year">2024</span> 年營運摘要與分析
+                        </h4>
+                        <p id="overview-desc-text" class="text-gray-700 leading-relaxed text-base md:text-lg">
+                            <!-- JS will dynamically populate this -->
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 表1: HK Express 近三年財務表現分析 -->
+                <div class="bg-white p-8 rounded-3xl shadow-sm mb-12 border border-gray-100 overflow-x-auto">
+                    <h3 class="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+                        <i class="fas fa-table text-hk-purple mr-3"></i>近三年財報數據分析
+                    </h3>
+                    <table class="w-full text-left border-collapse min-w-[600px]">
+                        <thead>
+                            <tr class="bg-purple-50 text-hk-purple border-b border-purple-100">
+                                <th class="p-4 font-bold">項目 / 年份</th>
+                                <th class="p-4 font-bold text-right">2023年</th>
+                                <th class="p-4 font-bold text-right">2024年</th>
+                                <th class="p-4 font-bold text-right">2025年</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-gray-700">
+                            <tr class="border-b border-gray-100 hover:bg-gray-50/50 transition-colors">
+                                <td class="p-4 font-semibold">總收益 (HKD)</td>
+                                <td class="p-4 text-right font-medium">5,603,000,000</td>
+                                <td class="p-4 text-right font-medium">6,325,000,000</td>
+                                <td class="p-4 text-right font-medium">6,778,000,000</td>
+                            </tr>
+                            <tr class="border-b border-gray-100 hover:bg-gray-50/50 transition-colors">
+                                <td class="p-4 font-semibold">營業開支總額 (HKD)</td>
+                                <td class="p-4 text-right font-medium text-gray-600">5,113,000,000</td>
+                                <td class="p-4 text-right font-medium text-gray-600">6,779,000,000</td>
+                                <td class="p-4 text-right font-medium text-gray-600">7,774,000,000</td>
+                            </tr>
+                            <tr class="border-b border-gray-100 hover:bg-gray-50/50 transition-colors">
+                                <td class="p-4 font-semibold">稅項前收益 / 虧損 (HKD)</td>
+                                <td class="p-4 text-right font-bold text-green-600">+480,000,000</td>
+                                <td class="p-4 text-right font-bold text-red-500">-454,000,000</td>
+                                <td class="p-4 text-right font-bold text-red-500">-996,000,000</td>
+                            </tr>
+                            <tr class="border-b border-gray-100 hover:bg-gray-50/50 transition-colors">
+                                <td class="p-4 font-semibold bg-purple-50/10">稅項後收益 / 虧損 (HKD)</td>
+                                <td class="p-4 text-right font-black text-green-700 bg-purple-50/10">+433,000,000</td>
+                                <td class="p-4 text-right font-black text-red-600 bg-purple-50/10">-400,000,000</td>
+                                <td class="p-4 text-right font-black text-red-600 bg-purple-50/10">-996,000,000</td>
+                            </tr>
+                            <tr class="border-b border-gray-100 hover:bg-gray-50/50 transition-colors">
+                                <td class="p-4 font-semibold">稅項 (HKD)</td>
+                                <td class="p-4 text-right font-medium">57,000,000</td>
+                                <td class="p-4 text-right font-medium">54,000,000</td>
+                                <td class="p-4 text-right font-medium text-gray-400">—</td>
+                            </tr>
+                            <tr class="hover:bg-gray-50/50 transition-colors">
+                                <td class="p-4 font-semibold">載客率</td>
+                                <td class="p-4 text-right font-bold text-purple-700">86.0%</td>
+                                <td class="p-4 text-right font-bold text-purple-700">83.4%</td>
+                                <td class="p-4 text-right font-bold text-purple-700">79.6%</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p class="text-xs text-gray-400 mt-4 text-center">
+                        表1 HK Express近三年財報表格(單位：港幣；資料來源：國泰航空官網年度報告書)。
+                    </p>
+                </div>
+
+                <!-- Trend Chart -->
+                <div class="bg-white p-8 rounded-3xl shadow-sm mb-12 border border-gray-100">
+                    <h3 class="text-2xl font-bold text-gray-800 mb-6 flex items-center"><i class="fas fa-chart-bar text-hk-purple mr-3"></i>三年收益與開支趨勢</h3>
+                    <div style="height: 400px; width: 100%;">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                    
+                    <!-- Year Buttons -->
+                    <div class="flex justify-center space-x-4 mt-8">
+                        <button onclick="updateYear('2023')" id="btn-2023" class="year-btn px-6 py-2 rounded-full border border-hk-purple text-hk-purple font-bold transition-colors hover:bg-hk-purple hover:text-white">2023 年</button>
+                        <button onclick="updateYear('2024')" id="btn-2024" class="year-btn px-6 py-2 rounded-full bg-hk-purple text-white font-bold transition-colors hover:bg-purple-800">2024 年</button>
+                        <button onclick="updateYear('2025')" id="btn-2025" class="year-btn px-6 py-2 rounded-full border border-hk-purple text-hk-purple font-bold transition-colors hover:bg-hk-purple hover:text-white">2025 年</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <!-- Revenue Chart -->
+                    <div class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4 text-center">收益結構 (HKD)</h3>
+                        <p class="text-center text-sm text-gray-500 mb-4">總額：<span id="rev-total-label" class="font-bold text-gray-800">6,325,000,000</span></p>
+                        <div style="height: 300px;">
+                            <canvas id="revenueChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Expense Chart -->
+                    <div class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4 text-center">開支結構 (HKD)</h3>
+                        <p class="text-center text-sm text-gray-500 mb-4">總計：<span id="exp-total-label" class="font-bold text-gray-800">6,779,000,000</span></p>
+                        <div style="height: 300px;">
+                            <canvas id="expenseChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            </section>
+        </div>
+
+        <!-- View 3: Financial & Growth Analysis -->
+        <div id="view-performance" class="view-content hidden transition-opacity duration-300">
+            <!-- Section 3: Financial & Growth Analysis -->
+            <section id="performance" class="py-16 bg-white">
+            <div class="container mx-auto px-4 max-w-6xl">
+                <div class="text-center mb-12">
+                    <h2 class="text-4xl font-extrabold text-hk-purple mb-6">財務與營運分析</h2>
+                    <p class="text-lg text-gray-700 leading-relaxed max-w-4xl mx-auto font-medium">
+                        點擊下方各項指標，查看香港快運在各年度的財務深度報告、載客率分析及營運小結。
+                    </p>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+                    <!-- 年度財務分析 -->
+                    <div>
+                        <h3 class="text-2xl font-extrabold text-gray-800 mb-6 flex items-center border-b-2 border-hk-purple pb-2 inline-block">年度財務報告分析</h3>
+                        <div class="grid grid-cols-1 gap-4">
+                            <button onclick="openModal('perf_2023')" class="bg-purple-50/50 hover:bg-purple-100 border border-purple-200 text-hk-purple font-bold py-4 px-6 rounded-xl shadow-sm transition-colors flex justify-between items-center text-lg">
+                                <span><i class="fas fa-calendar-check mr-3 text-hk-purple"></i>2-2 2023 年財務表現分析</span>
+                                <i class="fas fa-chevron-right opacity-50"></i>
+                            </button>
+                            <button onclick="openModal('perf_2024')" class="bg-purple-50/50 hover:bg-purple-100 border border-purple-200 text-hk-purple font-bold py-4 px-6 rounded-xl shadow-sm transition-colors flex justify-between items-center text-lg">
+                                <span><i class="fas fa-calendar-times mr-3 text-hk-purple"></i>2-2 2024 年財務報告分析</span>
+                                <i class="fas fa-chevron-right opacity-50"></i>
+                            </button>
+                            <button onclick="openModal('perf_2025')" class="bg-purple-50/50 hover:bg-purple-100 border border-purple-200 text-hk-purple font-bold py-4 px-6 rounded-xl shadow-sm transition-colors flex justify-between items-center text-lg">
+                                <span><i class="fas fa-calendar-minus mr-3 text-hk-purple"></i>2-3 2025 年財務報告分析</span>
+                                <i class="fas fa-chevron-right opacity-50"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 營運與載客率分析 -->
+                    <div>
+                        <h3 class="text-2xl font-extrabold text-gray-800 mb-6 flex items-center border-b-2 border-hk-lime pb-2 inline-block">營運效能深度探討</h3>
+                        <div class="grid grid-cols-1 gap-4">
+                            <button onclick="openModal('perf_passenger')" class="bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 font-bold py-4 px-6 rounded-xl shadow-sm transition-colors flex justify-between items-center text-lg">
+                                <span><i class="fas fa-users-slash mr-3 text-orange-700"></i>2-4 載客率逐年下降原因</span>
+                                <i class="fas fa-chevron-right opacity-50"></i>
+                            </button>
+                            <button onclick="openModal('perf_summary')" class="bg-green-50 hover:bg-green-100 border border-green-200 text-green-800 font-bold py-4 px-6 rounded-xl shadow-sm transition-colors flex justify-between items-center text-lg">
+                                <span><i class="fas fa-chart-line mr-3 text-green-700"></i>2-5 營運表現分析小結</span>
+                                <i class="fas fa-chevron-right opacity-50"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            </section>
+        </div>
+
+        <!-- View 4: Employee Bonus -->
+        <div id="view-bonus" class="view-content hidden transition-opacity duration-300">
+            <!-- Section 3.5: Employee Bonus -->
+            <section id="bonus" class="py-16 bg-white">
+            <div class="container mx-auto px-4 max-w-6xl">
+                <div class="text-center mb-12">
+                    <h2 class="text-4xl font-extrabold text-hk-purple mb-6">員工年終與薪資福利統計</h2>
+                    <p class="text-lg text-gray-700 leading-relaxed max-w-4xl mx-auto font-medium">
+                        根據國泰集團官方年度報告與新聞發布，整理 2023 年至 2025 年的員工酬金與長期利潤分享機制。
+                    </p>
+                </div>
+
+                <!-- Table -->
+                <div class="overflow-x-auto bg-white rounded-2xl shadow-sm border border-gray-200 mb-8 max-w-5xl mx-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-purple-50 text-hk-purple border-b-2 border-purple-100">
+                                <th class="p-4 font-bold w-1/3">年度</th>
+                                <th class="p-4 font-bold w-1/3 text-right">年終獎金 / 花紅發放規模</th>
+                                <th class="p-4 font-bold w-1/3 text-right">資料來源</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-gray-700 text-[15px]">
+                            <tr class="border-b hover:bg-gray-50 transition-colors">
+                                <td class="p-4 font-black text-hk-purple bg-purple-50/10">2023 年</td>
+                                <td class="p-4 text-right font-bold text-green-700">約 7.2 週薪資</td>
+                                <td class="p-4 text-right text-gray-500">國泰航空官網年度報告書</td>
+                            </tr>
+                            <tr class="border-b hover:bg-gray-50 transition-colors">
+                                <td class="p-4 font-black text-hk-purple bg-purple-50/10">2024 年</td>
+                                <td class="p-4 text-right font-bold text-orange-600">約 6.2 週薪資</td>
+                                <td class="p-4 text-right text-gray-500">國泰航空官網年度報告書</td>
+                            </tr>
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="p-4 font-black text-hk-purple bg-purple-50/10">2025 年</td>
+                                <td class="p-4 text-right font-bold text-blue-600">約 10.2 週薪資</td>
+                                <td class="p-4 text-right text-gray-500">國泰航空官網年度報告書</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Modal Triggers for Bonus -->
+                <div class="flex flex-wrap justify-center gap-4 max-w-4xl mx-auto mb-12">
+                    <button onclick="openModal('bonus_2023')" class="flex-1 min-w-[200px] bg-green-50 text-green-800 border border-green-200 hover:bg-green-100 font-bold py-3 px-6 rounded-xl shadow-sm transition-all flex justify-between items-center transform hover:scale-102">
+                        <span><i class="fas fa-gift mr-2"></i>2023 年薪酬詳情</span>
+                        <i class="fas fa-chevron-right opacity-50"></i>
+                    </button>
+                    <button onclick="openModal('bonus_2024')" class="flex-1 min-w-[200px] bg-orange-50 text-orange-800 border border-orange-200 hover:bg-orange-100 font-bold py-3 px-6 rounded-xl shadow-sm transition-all flex justify-between items-center transform hover:scale-102">
+                        <span><i class="fas fa-gift mr-2"></i>2024 年薪酬詳情</span>
+                        <i class="fas fa-chevron-right opacity-50"></i>
+                    </button>
+                    <button onclick="openModal('bonus_2025')" class="flex-1 min-w-[200px] bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 font-bold py-3 px-6 rounded-xl shadow-sm transition-all flex justify-between items-center transform hover:scale-102">
+                        <span><i class="fas fa-gift mr-2"></i>2025 年薪酬詳情</span>
+                        <i class="fas fa-chevron-right opacity-50"></i>
+                    </button>
+                </div>
+
+                <!-- 員工福利與薪資分析說明 -->
+                <div class="bg-gray-50 border border-gray-100 rounded-3xl p-8 max-w-5xl mx-auto text-left space-y-4">
+                    <h3 class="text-2xl font-bold text-hk-purple flex items-center mb-2">
+                        <i class="fas fa-info-circle mr-3"></i>薪酬激勵與人才留任策略
+                    </h3>
+                    <p class="text-gray-700 leading-relaxed text-[15px]">
+                        <strong>母公司激勵機制共用：</strong><br>
+                        由於 HK Express 並未單獨公開固定幾個月年終的詳細數字，目前參考的是母公司 <strong>國泰航空（Cathay Pacific）</strong> 給予員工的年終與花紅獎金。根據公開資料，國泰集團於 2023 年發放約 7.2 週薪資獎金，2024 年約 6.2 週，而 2025 年則高達 10.2 週薪資。這顯示了航空業在疫後全面復甦的浪潮下，仍相當重視員工的實質激勵與核心人才留任。
+                    </p>
+                    <p class="text-gray-700 leading-relaxed text-[15px]">
+                        <strong>虧損下的擴張人力投入：</strong><br>
+                        雖然 HK Express 在 2024 至 2025 年面臨因飛機檢修與航線擴張帶來的短期虧損，但公司對人力資源的投入並未縮減。從年度財務報告中可以看出，<strong>2025 年的員工成本增加了 20.7%</strong>。這主要是因為公司因應大規模的航線擴展（僅 2025 年就增設 12 個航點，可用座位數大增 31.9%），迫切需要招募與培育更多優秀的空服員、地勤、簽派以及飛機維修人員以支援安全運營。
+                    </p>
+                    <p class="text-gray-700 leading-relaxed text-[15px]">
+                        <strong>多元化的航空福利體系：</strong><br>
+                        除了具有市場競爭力的績效與年終獎金外，HK Express 員工還享有多元化的航空業專屬福利，包括極具吸引力的<strong>員工與家屬優惠機票、輪班津貼、飛行津貼、完善的醫療保險及退休儲蓄計畫</strong>。這些全方位福利制度，成為了公司在競爭激烈的航空人力資源市場中，吸引與留住專業人才的關鍵基石。
+                    </p>
+                    <p class="text-xs text-gray-400 mt-2 text-center">
+                        表2 HK express近三年員工年終表格(資料來源：國泰航空官網)。
+                    </p>
+                </div>
+            </div>
+            </section>
+        </div>
+
+        <!-- View 5: Future Plan -->
+        <div id="view-future-plan" class="view-content hidden transition-opacity duration-300">
+            <!-- Section 4: Future Plan -->
+            <section id="future-plan" class="py-16 bg-gray-50">
+            <div class="container mx-auto px-4 max-w-6xl">
+                <div class="text-center mb-12">
+                    <h2 class="text-4xl font-extrabold text-hk-purple mb-6">未來的規劃與發展目標</h2>
+                    <p class="text-lg text-gray-700 leading-relaxed max-w-4xl mx-auto font-medium">
+                        點擊下方三大發展支柱，了解香港快運在未來的具體策略規劃。
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
+                    <button onclick="openModal('future_route')" class="bg-white p-8 rounded-2xl shadow-sm border-t-4 border-blue-500 hover:shadow-lg transition-all group flex flex-col items-center text-center">
+                        <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform"><i class="fas fa-route"></i></div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-2">航線擴展</h3>
+                        <p class="text-sm text-blue-500 font-medium">查看詳細規劃 <i class="fas fa-arrow-right ml-1"></i></p>
+                    </button>
+                    <button onclick="openModal('future_service')" class="bg-white p-8 rounded-2xl shadow-sm border-t-4 border-yellow-500 hover:shadow-lg transition-all group flex flex-col items-center text-center">
+                        <div class="w-16 h-16 bg-yellow-100 text-yellow-600 rounded-full flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform"><i class="fas fa-star"></i></div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-2">服務質量提升</h3>
+                        <p class="text-sm text-yellow-500 font-medium">查看詳細規劃 <i class="fas fa-arrow-right ml-1"></i></p>
+                    </button>
+                    <button onclick="openModal('future_sustain')" class="bg-white p-8 rounded-2xl shadow-sm border-t-4 border-green-500 hover:shadow-lg transition-all group flex flex-col items-center text-center">
+                        <div class="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform"><i class="fas fa-leaf"></i></div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-2">可持續發展</h3>
+                        <p class="text-sm text-green-500 font-medium">查看詳細規劃 <i class="fas fa-arrow-right ml-1"></i></p>
+                    </button>
+                </div>
+            </div>
+            </section>
+        </div>
+
+        <!-- Footer / Summary -->
+        <footer class="bg-gray-900 text-white py-12 border-t border-gray-800 mt-12">
+            <div class="container mx-auto px-4 max-w-5xl text-center">
+                <i class="fas fa-quote-left text-3xl text-gray-700 mb-4 block"></i>
+                <p class="max-w-3xl mx-auto text-[15px] leading-relaxed text-gray-400">
+                    香港快運在疫後迎來了客運與航線擴張的黃金期，雖然短期內面臨普惠發動機檢修與市場價格激烈競爭的虧損挑戰，但其作為香港唯一本土廉航的樞紐優勢，與母公司國泰集團的資源共享、航線互補策略，將為未來的長期發展奠定厚實基礎。
+                </p>
+                <div class="mt-8 text-xs text-gray-500 border-t border-gray-800 pt-6">
+                    © 2026 HK Express 三年財務與營運表現分析報告. 資料來源：國泰航空集團年度報告.
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // Data for Modals
+        const modalData = {
+            history: {
+                title: "歷史時間點",
+                icon: "fas fa-clock text-hk-purple",
+                content: `
+                    <div class="relative border-l-2 border-hk-purple/30 ml-4 pl-6 space-y-8 my-4">
+                        <!-- 2004 -->
+                        <div class="relative">
+                            <div class="absolute -left-[35px] top-0.5 bg-hk-lime text-hk-purple w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] border-2 border-white shadow-sm">
+                                04
+                            </div>
+                            <div>
+                                <h4 class="text-xl font-extrabold text-hk-purple mb-1">2004 年 · 創立奠基</h4>
+                                <p class="text-gray-700 leading-relaxed text-base">
+                                    港聯航空公司（香港快運航空前身）成立，開啟了民航客運服務的精彩起點。
+                                </p>
+                            </div>
+                        </div>
+                        <!-- 2007 -->
+                        <div class="relative">
+                            <div class="absolute -left-[35px] top-0.5 bg-hk-lime text-hk-purple w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] border-2 border-white shadow-sm">
+                                07
+                            </div>
+                            <div>
+                                <h4 class="text-xl font-extrabold text-hk-purple mb-1">2007 年 · 正式更名</h4>
+                                <p class="text-gray-700 leading-relaxed text-base">
+                                    正式改名為<strong>香港快運航空（HK Express）</strong>。以香港國際機場為樞紐，提供往來亞洲主要城市的優質航空客運服務。
+                                </p>
+                            </div>
+                        </div>
+                        <!-- 2013 -->
+                        <div class="relative">
+                            <div class="absolute -left-[35px] top-0.5 bg-hk-lime text-hk-purple w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] border-2 border-white shadow-sm">
+                                13
+                            </div>
+                            <div>
+                                <h4 class="text-xl font-extrabold text-hk-purple mb-1">2013 年 · 轉型廉航</h4>
+                                <p class="text-gray-700 leading-relaxed text-base">
+                                    轉型為<strong>低成本航空公司（LCC）</strong>，以其低票價和高效的航班服務而受到旅客的廣泛認可。
+                                </p>
+                            </div>
+                        </div>
+                        <!-- 2019 -->
+                        <div class="relative">
+                            <div class="absolute -left-[35px] top-0.5 bg-hk-lime text-hk-purple w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] border-2 border-white shadow-sm">
+                                19
+                            </div>
+                            <div>
+                                <h4 class="text-xl font-extrabold text-hk-purple mb-1">2019 年 · 國泰收購</h4>
+                                <p class="text-gray-700 leading-relaxed text-base">
+                                    被<strong>國泰航空</strong>收購，成為其全資附屬公司，融入集團強大的航空網絡，展現更佳的發展前景。
+                                </p>
+                            </div>
+                        </div>
+                        <!-- 2025 -->
+                        <div class="relative">
+                            <div class="absolute -left-[35px] top-0.5 bg-hk-purple text-white w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] border-2 border-white shadow-sm animate-pulse">
+                                25
+                            </div>
+                            <div>
+                                <h4 class="text-xl font-extrabold text-hk-purple mb-1">2025 年 · 國際肯定</h4>
+                                <p class="text-gray-700 leading-relaxed text-base">
+                                    被評為<strong>「全球最安全的廉價航空公司之一」</strong>，安全標準與高效的航班服務贏得國際推崇。
+                                </p>
+                            </div>
+                        </div>
+                    </div>`
+            },
+            perf_2023: {
+                title: "2023 年財務表現分析 (轉虧為盈的一年)",
+                icon: "fas fa-calendar-check text-green-600",
+                content: `
+                    <div class="space-y-4 text-gray-700">
+                        <p class="leading-relaxed">
+                            <strong>1. 疫後報復性旅遊熱潮大爆發：</strong><br>
+                            2023年疫情全面解封後，大眾出國旅遊需求呈現爆發性回升。相較於昂貴且需要長時間規劃的長途旅行，旅客在初期更偏向選擇日本、韓國、泰國等距離短、花費低的短程旅遊。
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong>2. 靈活廉航定位與黃金航線優勢：</strong><br>
+                            HK Express 作為香港唯一的本土低成本航空公司（LCC），在亞洲熱門短途航線上佈局深厚，能第一時間搶佔市場。在機位供不應求的推波助瀾下，平均票價得以維持高檔。
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong>3. 財務轉虧為盈亮眼表現：</strong><br>
+                            受惠於高載客率與票價優勢，HK Express 在 2023 年扭轉了連續數年的巨額虧損，錄得稅後淨利潤 <strong>+4.33 億港元</strong>（相較 2022 年虧損 13.59 億港元，實現大幅反彈）。全年總收益達到 <strong>56.03 億港元</strong>，營業開支則控制在 <strong>51.13 億港元</strong>，平均載客率高達 <strong>86%</strong>，引進首架 A321neo 更開啟了機隊擴張新頁。
+                        </p>
+                    </div>`
+            },
+            perf_2024: {
+                title: "2024 年財務表現分析 (面臨外部引擎與停飛挑戰)",
+                icon: "fas fa-calendar-times text-orange-600",
+                content: `
+                    <div class="space-y-4 text-gray-700">
+                        <p class="leading-relaxed">
+                            <strong>1. 客運量持續強勁，但票價正常化：</strong><br>
+                            2024年市場上的航班供給大幅增加，其他航空公司紛紛恢復航線，導致市場機位供需回穩，票價開始「正常化」（逐漸下降至合理的常態水準）。雖然 HK Express 運送了高達 <strong>610 萬</strong> 人次的乘客，客運量顯著增長，但平均票價的下降對利潤率造成壓力。
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong>2. 普惠發動機檢修導致大面積停飛：</strong><br>
+                            2024年最核心的營運痛點在於<strong>普惠（P&W）發動機的全球召回與安全檢修問題</strong>。這導致 HK Express 部分空中巴士 A320neo 和 A321neo 客機面臨被迫停飛的窘境，嚴重限制了原本計畫的運能提升，並衍生出龐大的飛機檢修、租賃及調配等營業開支。
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong>3. 財務表現再次轉虧：</strong><br>
+                            由於發動機檢修開支大增，加上票價正常化，2024年度營業開支總額增至 <strong>67.79 億港元</strong>，高於總收益的 <strong>63.25 億港元</strong>。這使公司在 2024 年錄得稅後淨虧損 <strong>-4.00 億港元</strong>，載客率小幅回落至 <strong>83.4%</strong>。
+                        </p>
+                    </div>`
+            },
+            perf_2025: {
+                title: "2025 年財務表現分析 (高速擴張期與激烈的市場競爭)",
+                icon: "fas fa-calendar-minus text-red-500",
+                content: `
+                    <div class="space-y-4 text-gray-700">
+                        <p class="leading-relaxed">
+                            <strong>1. 大規模航線擴張與二三線航點培育：</strong><br>
+                            2025年 HK Express 採取極具野心的擴張戰略，全年增設了 12 個全新航點（包括中國內地的常州、義烏、常德、貴陽等）。雖然此舉讓可用座位數大增 <strong>31.9%</strong>，但新開闢的二三線城市航線在初期具有較長的市場推廣與客源培育期，無法立即帶來爆發性盈利。
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong>2. 普惠發動機檢修餘波與人力投資巨大：</strong><br>
+                            普惠發動機的停飛檢修問題在 2025 年仍未獲得徹底解決，持續拖累機隊周轉率。此外，為支援快速擴張的航線網絡，公司在空服與專業地勤維修人才方面投入巨大，<strong>員工成本大增 20.7%</strong>，使營業開支總額飆升至 <strong>77.74 億港元</strong>。
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong>3. 虧損擴大與市場價格戰：</strong><br>
+                            2025 年總收益成長至 <strong>67.78 億港元</strong>，但受新航點推廣、飛機檢修與價格戰影響，稅後淨虧損擴大至 <strong>-9.96 億港元</strong>，平均載客率降至 <strong>79.6%</strong>。這反映出公司正處於快速擴建網絡的短期陣痛期。
+                        </p>
+                    </div>`
+            },
+            perf_passenger: {
+                title: "載客率逐年下降深層原因剖析 (86.0% → 83.4% → 79.6%)",
+                icon: "fas fa-users-slash text-orange-700",
+                content: `
+                    <div class="space-y-4 text-gray-700">
+                        <p class="leading-relaxed">
+                            <strong>1. 運能擴張速度超越旅客增長速度：</strong><br>
+                            HK Express 為了擴大市佔率並搶佔大灣區市場，在 2025 年大舉增加運能，可用座位數（ASK）增幅高達 <strong>31.9%</strong>。雖然全年旅客量大增至近 <strong>800 萬</strong> 人次，但旅客人數增幅未能完全跟上如此激進的座位供給增幅，因而拉低了載客率平均值。
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong>2. 新闢二三線航點的「市場培育期」：</strong><br>
+                            相較於成熟的東京、首爾等一線航線，公司近年新開闢的常州、義烏、貴陽等二三線城市，市場知名度與自由行旅客習慣仍需要時間培養，航線初期的座位利用率普遍偏低，進一步稀釋了整體載客率。
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong>3. 普惠發動機召回檢修導致靈活性下降：</strong><br>
+                            因主力機型部分被迫停飛，使得公司在高峰期無法靈活進行航線航班微調，部分原本屬於高載客率的時段無法增班，限制了座位的最大化利用率。
+                        </p>
+                    </div>`
+            },
+            perf_summary: {
+                title: "營運表現分析小結",
+                icon: "fas fa-chart-line text-green-600",
+                content: `
+                    <div class="space-y-4 text-gray-700">
+                        <p class="leading-relaxed">
+                            <strong>1. 戰略擴張的短期代價：</strong><br>
+                            雖然 2024 與 2025 年錄得虧損，且載客率有所下滑，但這是低成本航空搶佔市佔率、擴大航網規模的典型必經階段。公司在大灣區的品牌滲透率已突破三分之一，展現了強大的客源網絡基石。
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong>2. 未來展望與扭轉策略：</strong><br>
+                            隨著未來普惠發動機檢修問題的逐步解決、二三線航線客流趨於穩定，以及公司持續優化每客公里營業成本（CASK），HK Express 擁有極佳的彈性與競爭優勢。預期在 2026-2027 年，隨著航線網絡產生的協同效應，公司有望重回獲利軌道。
+                        </p>
+                    </div>`
+            },
+            bonus_2023: {
+                title: "2023 年度母公司國泰集團薪酬詳情",
+                icon: "fas fa-gift text-green-600",
+                content: `<p class="text-gray-700 leading-relaxed mb-4 text-lg"><strong>背景：</strong>國泰集團在經歷三年虧損後首度扭虧為盈，旗下香港快運也獲利 4.33 億港元。</p><p class="text-gray-700 leading-relaxed text-lg"><strong>發放細節：</strong>符合資格的員工除了獲得第 13 個月酬金外，連同特別酬謝金，全年累計可獲得約 <strong class="text-green-700 text-xl">7.2 週</strong> 薪資的獎金紅包，分享集團轉盈的喜悅。</p>`
+            },
+            bonus_2024: {
+                title: "2024 年度母公司國泰集團薪酬詳情",
+                icon: "fas fa-gift text-orange-600",
+                content: `<p class="text-gray-700 leading-relaxed mb-4 text-lg"><strong>背景：</strong>雖然香港快運在 2024 年受外部因素影響轉為虧損，但集團整體業績仍相當強勁。</p><p class="text-gray-700 leading-relaxed text-lg"><strong>發放細節：</strong>為了感謝員工在重建旅程中的不懈付出，國泰向符合資格的香港員工派發相當於 <strong class="text-orange-700 text-xl">6.2 週</strong> 薪金的花紅獎金。</p>`
+            },
+            bonus_2025: {
+                title: "2025 年度母公司國泰集團薪酬詳情",
+                icon: "fas fa-gift text-blue-600",
+                content: `<p class="text-gray-700 leading-relaxed mb-4 text-lg"><strong>背景：</strong>集團 2025 年淨利潤攀升，順利完成了大眾矚目的「重建之旅」。</p><p class="text-gray-700 leading-relaxed mb-4 text-lg"><strong>發放細節：</strong>集團啟動了長期利潤分享機制，宣派總計約 <strong class="text-blue-700 text-xl">10.2 週</strong> 薪資的合資格酬金（包含酌情花紅與利潤分享計畫），為三年來發放規模最高的一次。</p><p class="text-gray-700 leading-relaxed text-lg"><strong>加薪預告：</strong>同步宣布 2026 年員工平均加薪 <strong>3.5%</strong> 至 <strong>4.5%</strong>，展現對核心人才的高度留任誠意。</p>`
+            },
+            future_route: {
+                title: "航線擴展", icon: "fas fa-route text-blue-500",
+                content: `<div class="space-y-4">
+                    <div><h4 class="font-bold text-blue-800 mb-1 text-lg">多元化航線網絡</h4><p class="text-gray-700 leading-relaxed">香港快運計劃在未來幾年內進一步擴展其航線網絡，特別是在中國內地和東南亞市場。根據最新消息，香港快運已新增多個航點，包括義烏、常州和貴陽，並計劃在2025年內增加更多航線，以滿足日益增長的市場需求。</p></div>
+                    <div><h4 class="font-bold text-blue-800 mb-1 text-lg">大灣區市場</h4><p class="text-gray-700 leading-relaxed">香港快運將繼續深耕大灣區市場，這一地區目前已經為其帶來近三分之一的收入。公司希望通過提升品牌認知度和改善旅客體驗，進一步鞏固其在該市場的地位。</p></div>
+                </div>`
+            },
+            future_service: {
+                title: "服務質量提升", icon: "fas fa-star text-yellow-500",
+                content: `<div class="space-y-4">
+                    <div><h4 class="font-bold text-yellow-800 mb-1 text-lg">顧客體驗</h4><p class="text-gray-700 leading-relaxed">香港快運致力於提升顧客的飛行體驗，包括改善機上服務 and 餐飲選擇。公司計劃引入更多符合顧客需求的服務，並持續關注顧客反饋，以便進行相應的調整和改進。</p></div>
+                    <div><h4 class="font-bold text-yellow-800 mb-1 text-lg">技術創新</h4><p class="text-gray-700 leading-relaxed">為了提高運營效率和顧客滿意度，香港快運將採用先進的技術來優化航班運營和管理，這包括數字化服務和自助登機等功能的推廣。</p></div>
+                </div>`
+            },
+            future_sustain: {
+                title: "可持續發展", icon: "fas fa-leaf text-green-500",
+                content: `<div class="space-y-4">
+                    <div><h4 class="font-bold text-green-800 mb-1 text-lg">環保目標</h4><p class="text-gray-700 leading-relaxed">香港快運已參與國際航空碳抵銷及減排計劃（CORSIA），並致力於到2030年實現更可持續的運營。公司計劃通過改進航班運營和加強廢物管理來減少對環境的影響，並提升社區參與度。</p></div>
+                    <div><h4 class="font-bold text-green-800 mb-1 text-lg">淨零排放目標</h4><p class="text-gray-700 leading-relaxed">香港快運的長期目標是到2050年實現淨零排放，這需要在運營中不斷改進和創新，以符合國際環保標準。</p></div>
+                </div>`
+            }
+        };
+
+        // Modal Functions
+        const modal = document.getElementById('infoModal');
+        const modalContent = document.getElementById('modalContent');
+        const modalTitleText = document.getElementById('modalTitleText');
+        const modalIcon = document.getElementById('modalIcon');
+        const modalBody = document.getElementById('modalBody');
+
+        function openModal(key) {
+            const data = modalData[key];
+            if (!data) return;
+
+            // Populate data
+            modalTitleText.innerText = data.title;
+            modalIcon.className = data.icon + " mr-3";
+            modalBody.innerHTML = data.content;
+
+            // Show modal
+            modal.classList.remove('hidden');
+            // Small delay to allow display:block to apply before transition
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modalContent.classList.remove('scale-95');
+                modalContent.classList.add('scale-100');
+            }, 10);
+            
+            // Prevent body scroll
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal(event) {
+            // Hide modal with animation
+            modal.classList.add('opacity-0');
+            modalContent.classList.remove('scale-100');
+            modalContent.classList.add('scale-95');
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                document.body.style.overflow = ''; // Restore scroll
+            }, 300); // Wait for transition
+        }
+
+        // --- Original Chart JS Code ---
+        const finData = {
+            '2023': {
+                revenue: [5486000000, 20000000, 97000000], revTotal: '5,603,000,000',
+                expense: [848000000, 1164000000, 817000000, 573000000, 777000000, 934000000], expTotal: '5,113,000,000'
+            },
+            '2024': {
+                revenue: [5994000000, 41000000, 290000000], revTotal: '6,325,000,000',
+                expense: [1138000000, 1621000000, 1179000000, 746000000, 1049000000, 1046000000], expTotal: '6,779,000,000'
+            },
+            '2025': {
+                revenue: [6394000000, 66000000, 318000000], revTotal: '6,778,000,000',
+                expense: [1373000000, 1948000000, 1629000000, 971000000, 1175000000, 678000000], expTotal: '7,774,000,000'
+            }
+        };
+
+        let revChart, expChart, trendChart;
+
+        function initCharts() {
+            const ctxTrend = document.getElementById('trendChart').getContext('2d');
+            trendChart = new Chart(ctxTrend, {
+                type: 'bar',
+                data: {
+                    labels: ['2023 年', '2024 年', '2025 年'],
+                    datasets: [
+                        { label: '收益總額', data: [5603000000, 6325000000, 6778000000], backgroundColor: '#C6D92C' },
+                        { label: '營業開支總計', data: [5113000000, 6779000000, 7774000000], backgroundColor: '#5A2A82' }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } } }
+            });
+
+            const ctxRev = document.getElementById('revenueChart').getContext('2d');
+            revChart = new Chart(ctxRev, {
+                type: 'doughnut',
+                data: {
+                    labels: ['客運服務', '貨運服務', '其他服務及收回款項'],
+                    datasets: [{ data: finData['2024'].revenue, backgroundColor: ['#5A2A82', '#C6D92C', '#3B82F6'] }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            const ctxExp = document.getElementById('expenseChart').getContext('2d');
+            expChart = new Chart(ctxExp, {
+                type: 'doughnut',
+                data: {
+                    labels: ['員工', '燃油', '著陸、停泊及航線開支', '飛機維修', '飛機折舊及租金', '其他營業開支'],
+                    datasets: [{ data: finData['2024'].expense, backgroundColor: ['#5A2A82', '#C6D92C', '#3B82F6', '#EF4444', '#F59E0B', '#10B981'] }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        }
+
+        function updateYear(year) {
+            document.querySelectorAll('.year-btn').forEach(btn => {
+                btn.classList.remove('bg-hk-purple', 'text-white');
+                btn.classList.add('border-hk-purple', 'text-hk-purple');
+            });
+            const activeBtn = document.getElementById('btn-' + year);
+            if (activeBtn) {
+                activeBtn.classList.remove('border-hk-purple', 'text-hk-purple');
+                activeBtn.classList.add('bg-hk-purple', 'text-white');
+            }
+
+            document.getElementById('rev-total-label').innerText = finData[year].revTotal;
+            document.getElementById('exp-total-label').innerText = finData[year].expTotal;
+
+            revChart.data.datasets[0].data = finData[year].revenue;
+            revChart.update();
+            expChart.data.datasets[0].data = finData[year].expense;
+            expChart.update();
+        }
+
+        function selectOverviewYear(year) {
+            // Update Tab active state
+            document.querySelectorAll('.overview-tab-btn').forEach(btn => {
+                btn.classList.remove('bg-hk-purple', 'text-white', 'border-hk-purple', 'shadow-md');
+                btn.classList.add('bg-white', 'text-gray-700', 'border-gray-200');
+            });
+            const activeCard = document.getElementById('overview-card-' + year);
+            if (activeCard) {
+                activeCard.classList.remove('bg-white', 'text-gray-700', 'border-gray-200');
+                activeCard.classList.add('bg-hk-purple', 'text-white', 'border-hk-purple', 'shadow-md');
+            }
+
+            // Update Dynamic Text Box
+            document.getElementById('overview-desc-year').innerText = year;
+            const summaries = {
+                '2023': '2023年疫情解封後，HK Express受惠於自由行與短途旅遊需求大幅回升。累積很久的出國需求一次爆發，比起昂貴又需要長時間規劃的長途旅行，更多旅客開始偏向選擇日本、韓國等距離近、花費較低的短程旅遊。尤其自由行重新流行後，「說走就走」的旅遊模式變得很受歡迎，也讓平價航空的需求快速增加。在熱門的日韓泰等短程航線上，HK Express佔有很大的優勢，加上當時票價因為供不應求而上漲，幫助公司順利扭轉過去的巨額虧損，在2023年錄得淨利潤+4.33億港幣，成功轉虧為盈。',
+                '2024': '2024年，雖然旅遊市場依賴強勁的客運需求，HK Express的載客人次也成長到610萬，但整體財務表現卻轉為虧損。這主要是因為市場上的機位供給增加，票價開始「正常化」（也就是逐漸下降到疫情前的合理水準）。另外，普惠（P&W）發動機的全球召回與維修問題，導致HK Express部分空中巴士A320neo和A321neo客機被迫停飛，這不僅限制了運能的提升，還大幅增加了維修與營運開支，使得2024年營業開支總額增至67.79億港幣，最終錄得淨虧損-4.00億港幣。',
+                '2025': '2025年，HK Express的運能與客運量雖然都有顯著增長（全年運送近800萬人次，可用座位千米數ASK大增31.9%），但虧損金額卻進一步擴大至-9.96億港幣。主要原因包括：第一，普惠發動機檢修問題依然存在，持續有飛機被迫停飛，限制了機隊的靈活調配；第二，公司開闢了許多新航點（如常州、義烏、常德、貴陽等），這些二三線城市航線在初期需要較長的推廣與培育期；第三，低成本航空市場面臨非常激烈的價格競爭，導致平均票價承受極大壓力；最後，為了支持航線的快速擴張，公司在人力資源上投入巨大，員工成本按年大增20.7%，營業開支總額也飆升至77.74億港幣。'
+            };
+            document.getElementById('overview-desc-text').innerText = summaries[year];
+
+            // Update bottom charts
+            updateYear(year);
+        }
+
+        // SPA View Switcher
+        let chartsInitialized = false;
+
+        function showView(viewId) {
+            // Hide all view contents
+            const views = ['home', 'overview', 'performance', 'bonus', 'future-plan'];
+            views.forEach(v => {
+                const el = document.getElementById('view-' + v);
+                if (el) {
+                    el.classList.add('hidden');
+                }
+            });
+
+            // Show current view content
+            const activeEl = document.getElementById('view-' + viewId);
+            if (activeEl) {
+                activeEl.classList.remove('hidden');
+                // Trigger smooth fade-in
+                activeEl.style.opacity = '0';
+                setTimeout(() => {
+                    activeEl.style.transition = 'opacity 0.4s ease';
+                    activeEl.style.opacity = '1';
+                }, 10);
+            }
+
+            // Initialize charts if switching to overview and not initialized yet
+            if (viewId === 'overview') {
+                if (!chartsInitialized) {
+                    // Yield frame to allow container dimensions to compute
+                    setTimeout(() => {
+                        initCharts();
+                        chartsInitialized = true;
+                        selectOverviewYear('2024'); // Set default active year
+                    }, 50);
+                }
+            }
+
+            // Update active state in nav link buttons
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('text-hk-lime', 'border-hk-lime', 'font-bold');
+                link.classList.add('text-white/80', 'hover:text-white');
+            });
+
+            const activeLink = document.getElementById('nav-' + viewId);
+            if (activeLink) {
+                activeLink.classList.remove('text-white/80', 'hover:text-white');
+                activeLink.classList.add('text-hk-lime', 'border-hk-lime', 'font-bold');
+            }
+
+            // Scroll smoothly to top
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // 確保在 DOMContentLoaded 觸發時或已載入完成時，皆能正常載入首頁並清空開場動畫層
+        function initApp() {
+            showView('home');
+            
+            // 開場動畫結束後（3.5 秒），徹底從 DOM 中移除該遮罩層，防止任何滑鼠點擊被阻擋的可能
+            setTimeout(() => {
+                const animLayer = document.querySelector('.opening-animation');
+                if (animLayer) {
+                    animLayer.remove();
+                }
+            }, 3600);
+        }
+
+        if (document.readyState === 'loading') {
+            window.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+    </script>
+</body>
+</html>
